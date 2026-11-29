@@ -30,13 +30,61 @@ it('keeps each package gallery collapsed and does not fetch its photos until ope
   expect(screen.getByText('Afficher les photos avant / après')).toBeTruthy();
   expect(get).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText('Afficher les photos avant / après'));
-  await waitFor(() => expect(screen.getByText('Aucune photo enregistrée.')).toBeTruthy());
+  await waitFor(() => expect(screen.getAllByText('Aucune photo enregistrée.')).toHaveLength(2));
   expect(get).toHaveBeenCalledTimes(1);
   expect(get).toHaveBeenCalledWith('/crm-care/clients/12/photos', {
     params: { customer_service_package_id: 'pack', service_id: undefined, session_id: undefined },
   });
   fireEvent.press(screen.getByText('Masquer les photos'));
   expect(screen.getByText('Afficher les photos avant / après')).toBeTruthy();
+  screen.unmount();
+  client.clear();
+});
+
+it('shows before and after photos from different services of the same package session', async () => {
+  jest
+    .mocked(apiGet)
+    .mockClear()
+    .mockResolvedValue({
+      success: true,
+      data: [
+        {
+          uid: 'a',
+          service_id: 'first',
+          customer_service_package_id: 'pack',
+          session_id: 'visit',
+          stage: 'before',
+          caption: 'Avant le soin',
+        },
+        {
+          uid: 'b',
+          service_id: 'second',
+          customer_service_package_id: 'pack',
+          session_id: 'visit',
+          stage: 'after',
+          caption: 'Après le soin',
+        },
+        {
+          uid: 'c',
+          service_id: 'second',
+          customer_service_package_id: 'pack',
+          session_id: 'other',
+          stage: 'after',
+          caption: 'Autre séance',
+        },
+      ],
+    });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const screen = render(
+    <QueryClientProvider client={client}>
+      <ClientPhotos clientId="12" serviceId="first" packageId="pack" sessionId="visit" />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(screen.getByText('Après le soin')).toBeTruthy());
+  expect(screen.getByText('Avant le soin')).toBeTruthy();
+  expect(screen.getByText('Avant')).toBeTruthy();
+  expect(screen.getByText('Après')).toBeTruthy();
+  expect(screen.queryByText('Autre séance')).toBeNull();
   screen.unmount();
   client.clear();
 });

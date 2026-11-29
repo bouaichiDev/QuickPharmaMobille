@@ -17,9 +17,13 @@ import { itemId, photoMatchesContext, record, unwrap } from './crmApi';
 import { can } from './modules';
 import { ReferencePicker } from './ReferencePicker';
 import { CrmPage, crmStyles } from './components/CrmDesign';
-import { Badge } from '@/components/ui/Badge';
 import { uploadCarePhoto, loadCarePhoto } from './crmPhotos';
 import { CarePhotoButtons } from './components/CarePhotoButtons';
+
+const photoStages = [
+  { value: 'before', label: 'Avant' },
+  { value: 'after', label: 'Après' },
+] as const;
 
 function CarePhoto({
   source,
@@ -128,7 +132,7 @@ export function ClientPhotos({
       const value = unwrap(
         await apiGet(`/crm-care/clients/${encodeURIComponent(clientId)}/photos`, {
           params: {
-            service_id: serviceId,
+            service_id: sessionId && packageId ? undefined : serviceId,
             customer_service_package_id: packageId,
             session_id: sessionId,
           },
@@ -137,7 +141,7 @@ export function ClientPhotos({
       if (!Array.isArray(value)) throw new Error('Réponse photo invalide.');
       return value.map(record).filter((photo) =>
         photoMatchesContext(photo, {
-          serviceId,
+          serviceId: sessionId && packageId ? undefined : serviceId,
           packageId,
           sessionId,
           standalone: !!serviceId && !packageId && !sessionId,
@@ -154,7 +158,7 @@ export function ClientPhotos({
       }
       await uploadCarePhoto(input, {
         clientId,
-        serviceId: service,
+        serviceId: serviceId ?? service,
         packageId,
         sessionId,
         stage,
@@ -200,10 +204,10 @@ export function ClientPhotos({
             />
           ) : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {['before', 'after'].map((value) => (
+            {photoStages.map(({ value, label }) => (
               <Button
                 key={value}
-                label={value === 'before' ? 'Avant' : 'Après'}
+                label={label}
                 fullWidth={false}
                 variant={stage === value ? 'primary' : 'tonal'}
                 onPress={() => setStage(value)}
@@ -212,7 +216,7 @@ export function ClientPhotos({
           </View>
           <TextField label="Légende" maxLength={500} value={caption} onChangeText={setCaption} />
           <CarePhotoButtons
-            disabled={!service}
+            disabled={!(serviceId ?? service)}
             loading={mutation.isPending}
             onPhoto={(asset) => mutation.mutate(asset)}
           />
@@ -223,39 +227,45 @@ export function ClientPhotos({
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {!query.data?.length ? (
-            <AppText color="outline">Aucune photo enregistrée.</AppText>
-          ) : null}
-          {query.data?.map((photo) => (
-            <View key={itemId(photo)} style={{ width: '48%', flexGrow: 1, gap: 8 }}>
-              <CarePhoto
-                onPress={() => setOpened(photo)}
-                caption={String(photo.caption ?? 'Photo de soin')}
-                height={150}
-                source={{
-                  uri: `${config.apiBaseUrl}/crm-care/photos/${encodeURIComponent(itemId(photo))}?store_id=${encodeURIComponent(session?.activeStore?.id ?? '')}`,
-                  headers: {
-                    Accept: 'application/json',
-                    Authorization: `Bearer ${session?.token ?? ''}`,
-                  },
-                }}
-              />
-              <Badge
-                label={photo.stage === 'before' ? 'Avant' : 'Après'}
-                tone={photo.stage === 'before' ? 'primary' : 'success'}
-              />
-              {photo.caption ? <AppText variant="bodySm">{String(photo.caption)}</AppText> : null}
-              {can(access.data, 'services.documents.manage') ? (
-                <Button
-                  label="Supprimer"
-                  compact
-                  variant="dangerSoft"
-                  onPress={() => setDeleting(itemId(photo))}
-                />
-              ) : null}
-            </View>
-          ))}
+        <View style={{ gap: 12 }}>
+          {photoStages.map(({ value, label }) => {
+            const photos = query.data?.filter((photo) => photo.stage === value) ?? [];
+            return (
+              <View key={value} style={crmStyles.inset}>
+                <AppText variant="labelLg">{label}</AppText>
+                {!photos.length ? (
+                  <AppText color="outline">Aucune photo enregistrée.</AppText>
+                ) : null}
+                {photos.map((photo) => (
+                  <View key={itemId(photo)} style={{ gap: 8 }}>
+                    <CarePhoto
+                      onPress={() => setOpened(photo)}
+                      caption={String(photo.caption || `Photo ${label.toLowerCase()}`)}
+                      height={150}
+                      source={{
+                        uri: `${config.apiBaseUrl}/crm-care/photos/${encodeURIComponent(itemId(photo))}?store_id=${encodeURIComponent(session?.activeStore?.id ?? '')}`,
+                        headers: {
+                          Accept: 'application/json',
+                          Authorization: `Bearer ${session?.token ?? ''}`,
+                        },
+                      }}
+                    />
+                    {photo.caption ? (
+                      <AppText variant="bodySm">{String(photo.caption)}</AppText>
+                    ) : null}
+                    {can(access.data, 'services.documents.manage') ? (
+                      <Button
+                        label="Supprimer"
+                        compact
+                        variant="dangerSoft"
+                        onPress={() => setDeleting(itemId(photo))}
+                      />
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            );
+          })}
         </View>
       )}
       <CrmPage

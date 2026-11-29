@@ -1,4 +1,7 @@
 import { ResponsiveGrid } from '@/components/ui/ResponsiveGrid';
+import { ClientPhotos } from '../ClientPhotos';
+import { useAccess } from '@/features/access/useAccess';
+import { can } from '../modules';
 import { CrmPrescription } from './CrmPrescription';
 import { View } from 'react-native';
 import { AppText } from '@/components/ui/AppText';
@@ -7,7 +10,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useCurrency } from '@/features/settings/settingsApi';
 import { useTranslation } from '@/i18n/useTranslation';
 import { formatAmount, formatDateTime } from '@/utils/format';
-import { itemName, record, type CrmRecord } from '../crmApi';
+import { itemId, itemName, record, type CrmRecord } from '../crmApi';
 import { CrmAvatar, CrmSection, crmStyles } from './CrmDesign';
 import { statusLabels, statusTone } from './CrmRecordCard';
 
@@ -20,6 +23,7 @@ export function CrmDetailContent({
   moduleKey: string;
   showMoney: boolean;
 }) {
+  const access = useAccess();
   const currency = useCurrency();
   const { locale } = useTranslation();
   const customer = record(row.customer);
@@ -239,6 +243,18 @@ export function CrmDetailContent({
         <View style={crmStyles.card}>
           <CrmPrescription customer={customer} session={row} />
         </View>
+      ) : null}
+      {moduleKey === 'sessions' &&
+      !!row.customer_id &&
+      itemId(row) &&
+      can(access.data, 'services.documents.view') ? (
+        <ClientPhotos
+          clientId={String(row.customer_id)}
+          serviceId={String(row.service_id ?? '') || undefined}
+          packageId={String(row.customer_service_package_id ?? '') || undefined}
+          sessionId={itemId(row)}
+          collapsible
+        />
       ) : null}
       {row.created_at ? (
         <AppText variant="bodySm" color="outline">

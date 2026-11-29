@@ -483,8 +483,8 @@ export function CrmForm({
                 {row?.customer_id ? (
                   <ClientPhotos
                     clientId={String(row.customer_id)}
-                    serviceId={String(values.service_id ?? '')}
-                    packageId={String(values.customer_service_package_id || '') || undefined}
+                    serviceId={String(row.service_id ?? '') || undefined}
+                    packageId={String(row.customer_service_package_id || '') || undefined}
                     sessionId={itemId(row)}
                   />
                 ) : (
